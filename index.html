@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Подвал: последний патрон</title>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#070605;color:#d8d2b8;font:16px "Courier New",monospace}
+canvas{position:fixed;inset:0;image-rendering:pixelated}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,#0004 3px 4px),radial-gradient(transparent 45%,#000c)}
+button,input{font:inherit;border-radius:0;border:2px solid #6b5a3a;background:#1a1510;color:inherit;padding:10px 12px}
+button{cursor:pointer}button:disabled{opacity:.35}
+.hot{background:#8f1d14;border-color:#c0392b;color:#fff}
+[hidden]{display:none!important}
+#menu{position:fixed;inset:0;margin:auto;width:min(340px,92vw);height:max-content;display:grid;gap:10px;background:#0d0a08e6;padding:20px;border-radius:12px}
+h1{font-size:30px;line-height:1.1}small{opacity:.75}
+#top{position:fixed;top:0;left:0;right:0;padding:10px;text-align:center;text-shadow:0 1px 4px #000}
+#bot{position:fixed;bottom:0;left:0;right:0;padding:10px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#chat{position:fixed;right:8px;top:90px;width:min(260px,70vw);background:#0d0a08e6;padding:8px;border-radius:8px}
+#msgs{height:26vh;overflow:auto;font-size:14px;overflow-wrap:anywhere}
+#say{width:100%;padding:6px}
+button,input{touch-action:manipulation;min-height:44px}
+button{user-select:none;-webkit-user-select:none}
+#menu{max-height:96dvh;overflow:auto}
+#top{padding-top:calc(8px + env(safe-area-inset-top))}
+#bot{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+#chat{top:auto;bottom:calc(130px + env(safe-area-inset-bottom))}
+#menu{position:fixed;inset:0;margin:auto;height:max-content;max-height:100%;overflow:auto;z-index:2}
+#top{z-index:1}#bot,#chat{z-index:2}
+#pick{display:flex;gap:10px;align-items:center}
+img.av{width:56px;height:56px;border-radius:50%;object-fit:cover;border:2px solid #8a7a62;vertical-align:middle}
+#bot button.target{display:flex;flex-direction:column;align-items:center;gap:4px;flex:0 1 150px}
+#code{text-transform:uppercase}
+.big{font-size:36px;letter-spacing:6px}
+#bot{bottom:var(--under,0px);max-height:45%;overflow:auto;background:#0d0a08cc}
+#chatbtn{position:fixed;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:3}
+body{font-size:18px}
+button,input{min-height:52px}
+#ui{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;display:flex;flex-direction:column;pointer-events:none;z-index:2}
+#ui>*{position:static!important;pointer-events:auto}
+#top{padding:68px 8px 4px!important;flex:none}
+#chat{margin:auto 8px 6px auto;width:min(320px,80vw);min-height:0;flex:0 1 auto;display:flex;flex-direction:column}
+#msgs{height:18vh;min-height:0;flex:0 1 auto}#say{flex:none}
+#bot{margin-top:auto;flex:none;max-height:none}
+#chat:not([hidden])+#bot{margin-top:0}
+#bot button.target{flex:1 1 40%}
+.av{width:56px;height:56px}
+#codebar{position:fixed;left:8px;top:8px;z-index:3;font-size:16px;padding:16px 6px;background:#0d0a08e6;user-select:all}
+#fsbtn{position:fixed;right:90px;top:8px;z-index:3}
+#chatbtn{top:8px}
+#bot{max-height:48vh!important;overflow:auto}#bot button.target{flex:0 1 30%!important}#top{font-size:16px}
+</style>
+</head>
+<body>
+<div id="menu">
+  <h1>Подвал: последний патрон</h1>
+  <small>От 2 до 10 игроков, стол и дробовик. Боевые и холостые патроны, порядок неизвестен.</small>
+  <label id="pick"><img class="av" id="prev" alt="">Выбрать аватарку<input type="file" id="file" accept="image/*" hidden></label>
+  <input id="name" placeholder="Ваше имя" maxlength="16">
+  <button class="hot" id="create">Создать комнату</button>
+  <input id="code" placeholder="Код комнаты" autocapitalize="characters" autocomplete="off" maxlength="5">
+  <button id="join">Войти по коду</button>
+  <button id="full">Весь экран</button>
+  <details><summary>Правила</summary><small>Стреляйте в других или в себя. Холостой выстрел в себя оставляет ход за вами. Три раунда: 2, 4 и 6 жизней. Две победы выигрывают игру.<br>Фонарик: узнать патрон. Выброс: выкинуть патрон. Бинт: +1 жизнь. Порох: двойной урон. Замок: следующий игрок пропускает ход.</small></details>
+  <small id="err"></small>
+</div>
+<div id="top" hidden></div>
+<div id="chat" hidden><div id="msgs"></div><input id="say" placeholder="Сообщение, Enter" maxlength="200"></div>
+<div id="bot" hidden></div>
+<button id="chatbtn" hidden>Чат</button>
+<div id="codebar" hidden></div>
+<button id="fsbtn" hidden>Весь экран</button>
+<script>onerror=m=>{document.getElementById("err").textContent="Ошибка: "+m}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const DB="https://hlamgram-a5895-default-rtdb.europe-west1.firebasedatabase.app/msgr/_podval2/";
+const $=id=>document.getElementById(id),ITEMS={s:"Фонарик",e:"Выброс",h:"Бинт",d:"Порох",l:"Замок"},HP=[2,4,6];
+let my=Math.random().toString(36).slice(2),avatar="";
+try{my=sessionStorage.pid||(sessionStorage.pid=my);avatar=localStorage.av||""}catch{}
+let room,me,S,seen=0,loaded=0,note="",busy=false,chatOpen=true,unread=false,count=0,timer;
+function square(img){const c=document.createElement("canvas");c.width=c.height=128;const x=c.getContext("2d");
+  if(img){const m=Math.min(img.width,img.height);x.drawImage(img,(img.width-m)/2,(img.height-m)/2,m,m,0,0,128,128)}
+  else{x.fillStyle="#5a2f1c";x.fillRect(0,0,128,128)}return c.toDataURL("image/jpeg",.75)}
+const blank=square(),safe=a=>a&&a.startsWith("data:image/")?a:blank;
+$("prev").src=safe(avatar);
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();
+  img.onload=()=>{avatar=square(img);$("prev").src=avatar;try{localStorage.av=avatar}catch{}};
+  img.src=URL.createObjectURL(f)};
+
+async function req(path,method="GET",body,headers){
+  const r=await fetch(DB+path+".json",{method,headers,body:body&&JSON.stringify(body)});
+  if(!r.ok&&r.status!==412)throw Error("Ошибка базы "+r.status);return r}
+async function tx(fn){for(let i=0;i<8;i++){
+  const r=await req(room+"/s","GET",null,{"X-Firebase-ETag":"true"}),s=fn(await r.json());
+  if(!s)return false;
+  if((await req(room+"/s","PUT",s,{"if-match":r.headers.get("ETag")})).ok)return true}
+  return false}
+
+const rnd=n=>Math.random()*n|0;
+function reload(s){
+  const n=2+rnd(7),l=Math.ceil(n/2),q=Array.from({length:n},(_,i)=>i<l?"1":"0");
+  for(let i=n-1;i>0;i--){const j=rnd(i+1);[q[i],q[j]]=[q[j],q[i]]}
+  s.q=q.join("");s.load={n:Date.now(),l,b:n-l};
+  s.items=s.items.map((a,i)=>{for(let k=0;k<[0,2,3][s.round]&&a.length<6&&s.hp[i];k++)a+="sehdl"[rnd(5)];return a})}
+function newRound(s,r){s.round=r;s.hp=s.p.map(()=>HP[r]);s.items=s.p.map(()=>"");s.skip="0".repeat(s.p.length);s.turn=rnd(s.p.length);s.dbl=0;reload(s)}
+function start(s){s.on=1;s.over=0;s.wins=s.p.map(()=>0);s.info="";newRound(s,0);return s}
+const flag=(s,i,v)=>s.skip=s.skip.slice(0,i)+v+s.skip.slice(i+1);
+function nextAlive(s,from){let i=from;do i=(i+1)%s.p.length;while(!s.hp[i]);return i}
+function pass(s){let i=nextAlive(s,s.turn);if(s.skip[i]==="1"){flag(s,i,"0");i=nextAlive(s,i)}s.turn=i}
+function endRound(s){
+  const alive=s.hp.flatMap((h,i)=>h?[i]:[]);
+  if(alive.length>1)return false;
+  const w=alive[0];s.wins[w]++;s.info+=" Раунд взял "+s.p[w].name+".";
+  if(s.wins[w]===2||s.round===2)s.over=1;else newRound(s,s.round+1);
+  return true}
+
+async function enter(create){
+  const name=$("name").value.trim()||"Игрок";
+  room=create?Math.random().toString(36).slice(2,7).toUpperCase():$("code").value.toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const pl={id:my,name,a:safe(avatar)};
+  try{
+    if(!room)throw Error("Введите код комнаты.");
+    if(create){await req(room+"/s","PUT",{p:[pl]});me=0}
+    else if(!await tx(s=>{if(!s)return null;me=s.p.findIndex(x=>x.id===my);if(me>=0)return s;
+      if(s.on||s.p.length>9)return null;me=s.p.push(pl)-1;return s}))throw Error("Комнаты нет, она полная или игра уже идёт.");
+  }catch(e){$("err").textContent=e.message;return}
+  $("menu").hidden=true;$("codebar").textContent="Код: "+room;
+  for(const i of["top","bot","chat","chatbtn","codebar","fsbtn"])$(i).hidden=false;
+  const es=new EventSource(DB+room+".json");es.addEventListener("put",sync);es.addEventListener("patch",sync);
+  sync();setInterval(sync,5000)}
+function sync(){clearTimeout(timer);timer=setTimeout(async()=>{try{
+  const d=await(await req(room)).json();if(!d)return;S=d.s;
+  const n=Object.keys(d.chat||{}).length;if(n>count&&!chatOpen)unread=true;count=n;
+  $("msgs").replaceChildren(...Object.values(d.chat||{}).slice(-40).map(m=>el(m.n+": "+m.t)));$("msgs").scrollTop=1e6;
+  dress();
+  if(S.on){
+    const shot=S.ev&&S.ev.n!==seen;if(shot){seen=S.ev.n;note="";animate(S.ev)}
+    if(S.load.n!==loaded){loaded=S.load.n;showShells(S.load,shot?1600:0)}}
+  render()}catch(e){note=e.message;$("top").textContent=note}},80)}
+
+function el(t){const d=document.createElement("div");d.textContent=t;return d}
+function button(t,fn,cls,off){const b=document.createElement("button");b.textContent=t;b.onclick=fn;b.className=cls||"";b.disabled=!!off;return b}
+function render(){
+  const top=$("top"),bot=$("bot");$("chatbtn").textContent=unread?"Чат ●":"Чат";
+  if(!S.on){
+    top.replaceChildren(el("Игроки "+S.p.length+"/10: "+S.p.map(p=>p.name).join(", ")));
+    bot.replaceChildren(button("Отправить код",share),me===0?button("Начать игру",()=>act("start"),"hot",S.p.length<2):el("Ждём, пока создатель начнёт"));return}
+  const mine=S.turn===me&&!S.over,off=!mine||busy,best=Math.max(...S.wins);
+  top.replaceChildren(el("Раунд "+(S.round+1)+" из 3"),
+    el(S.p.map((p,i)=>(i===S.turn?"▶ ":"")+p.name+" "+("♥".repeat(S.hp[i])||"выбыл")+(S.wins[i]?" ★"+S.wins[i]:"")).join(" | ")),
+    el(S.over?"Победа: "+S.p.filter((p,i)=>S.wins[i]===best).map(p=>p.name).join(", "):mine?"Ваш ход":"Ходит "+S.p[S.turn].name),
+    el(S.info||""),el(note));
+  if(S.over){bot.replaceChildren(button("Играть ещё",()=>act("start"),"hot"));return}
+  const target=i=>{const b=button(i===me?"В себя":S.p[i].name,()=>act("shoot",i),"target"+(i===me?"":" hot"),off),im=document.createElement("img");im.className="av";im.src=safe(S.p[i].a);b.prepend(im);return b};
+  bot.replaceChildren(...S.p.map((p,i)=>i).filter(i=>S.hp[i]).map(target),
+    ...[...S.items[me]].map((c,i)=>button(ITEMS[c],()=>act("item",i),"",off)),
+    ...(me===0&&!mine?[button("Пропустить ход игрока",()=>act("skip"))]:[]))}
+
+async function act(type,arg){
+  if(busy)return;busy=true;render();let peek="";
+  try{await tx(s=>{
+    peek="";
+    if(type==="start")return s.p.length>1&&(!s.on||s.over)?start(s):null;
+    if(s.over)return null;
+    if(type==="skip"){pass(s);return s}
+    if(s.turn!==me)return null;
+    const name=s.p[me].name,live=s.q[0]==="1",kind=live?"боевой":"холостой";
+    if(type==="item"){
+      const c=s.items[me][arg];if(!c)return null;
+      s.items[me]=s.items[me].slice(0,arg)+s.items[me].slice(arg+1);s.info=name+": "+ITEMS[c]+".";
+      if(c==="s")peek="В стволе "+kind;
+      if(c==="h")s.hp[me]=Math.min(HP[s.round],s.hp[me]+1);
+      if(c==="d")s.dbl=1;
+      if(c==="l")flag(s,nextAlive(s,me),"1");
+      if(c==="e"){s.q=s.q.slice(1);s.info+=" Выпал "+kind+".";if(!s.q)reload(s)}
+      return s}
+    if(!s.hp[arg])return null;
+    s.q=s.q.slice(1);
+    if(live)s.hp[arg]=Math.max(0,s.hp[arg]-(s.dbl?2:1));
+    s.dbl=0;s.ev={n:Date.now(),to:arg,live};
+    s.info=name+(arg===me?" в себя: ":" в "+s.p[arg].name+": ")+(live?"БАХ!":"щёлк.");
+    if(endRound(s))return s;
+    if(live||arg!==me)pass(s);
+    if(!s.q)reload(s);
+    return s});note=peek}catch(e){note=e.message}
+  busy=false;sync()}
+async function share(){try{if(navigator.share)await navigator.share({text:"Код комнаты: "+room});else await navigator.clipboard.writeText(room)}catch{}}
+function full(){const d=document,e=d.documentElement;
+  if(d.fullscreenElement)d.exitFullscreen();else if(e.requestFullscreen)e.requestFullscreen();else alert("Этот браузер не умеет полный экран.")}
+$("create").onclick=()=>enter(true);$("join").onclick=()=>enter(false);$("full").onclick=$("fsbtn").onclick=full;
+$("chatbtn").onclick=()=>{chatOpen=!chatOpen;unread=false;$("chat").hidden=!chatOpen;$("chatbtn").textContent="Чат"};
+$("say").onkeydown=e=>{const t=e.target.value.trim();if(e.key!=="Enter"||!t)return;e.target.value="";req(room+"/chat","POST",{n:S.p[me].name,t}).catch(x=>note=x.message)};
+const ui=document.createElement("div");ui.id="ui";ui.append($("top"),$("chat"),$("bot"));document.body.append(ui);
+
+// ---- 3D ----
+const R=new THREE.WebGLRenderer();document.body.prepend(R.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x070605);scene.fog=new THREE.Fog(0x070605,8,24);
+const cam=new THREE.PerspectiveCamera(60,1,.1,200),look=new THREE.Vector3(),goal=new THREE.Vector3(),aimAt=new THREE.Vector3();
+scene.add(new THREE.HemisphereLight(0x8a9070,0x100a08,.6));
+const lamp=new THREE.PointLight(0xffd28a,1.7,25);lamp.position.y=3.5;scene.add(lamp);
+function mesh(geo,color,x,y,z,parent=scene){const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:.9,flatShading:true}));m.position.set(x,y,z);parent.add(m);return m}
+const box=(w,h,d)=>new THREE.BoxGeometry(w,h,d),tube=(r,h)=>new THREE.CylinderGeometry(r,r,h,20);
+mesh(box(60,.2,60),0x221e19,0,-2,0);
+const table=new THREE.Group();scene.add(table);
+mesh(tube(1,.3),0x4a2f1d,0,0,0,table);mesh(tube(.9,.05),0x1f4a2c,0,.17,0,table);mesh(tube(.25,2),0x2e1d12,0,-1,0,table);
+const gun=new THREE.Group();gun.position.y=.4;scene.add(gun);
+mesh(box(.25,.3,.7),0x2a2a2a,0,0,0,gun);mesh(box(.2,.28,.8),0x5c3418,0,-.05,-.7,gun);
+for(const x of[-.07,.07])mesh(tube(.07,1.5),0x3c3f42,x,.07,1.05,gun).rotation.x=Math.PI/2;
+const flash=mesh(new THREE.SphereGeometry(.4,8,6),0xffc23a,0,.07,1.95,gun);flash.material.emissive.set(0xffc23a);flash.visible=false;
+const shells=new THREE.Group();scene.add(shells);
+const bots=[];let radius=2.2,aim=Math.PI/2,shot=null,show=null;
+const seat=i=>{const a=(i-(me||0))/S.p.length*Math.PI*2;return[Math.sin(a)*(radius+.7),Math.cos(a)*(radius+.7)]};
+function dress(){
+  radius=Math.max(2.2,S.p.length*.55);table.scale.set(radius,1,radius);
+  S.p.forEach((p,i)=>{
+    const b=bots[i]||(bots[i]=new THREE.Sprite(new THREE.SpriteMaterial()));scene.add(b);
+    const src=safe(p.a);if(b.userData.src!==src){b.userData.src=src;b.material.map=new THREE.TextureLoader().load(src);b.material.needsUpdate=true}
+    const[x,z]=seat(i);b.position.set(x,1.3,z);b.scale.set(1.6,1.6,1);b.visible=i!==me;
+    b.material.opacity=S.on&&!S.hp[i]?.2:1})}
+function showShells(load,delay){
+  while(shells.children.length)shells.remove(shells.children[0]);
+  const n=load.l+load.b;
+  for(let i=0;i<n;i++){const x=(i-(n-1)/2)*.36;mesh(tube(.13,.55),i<load.l?0xc0281a:0x8b8f86,x,.75,0,shells);mesh(tube(.14,.12),0xc8a042,x,.45,0,shells)}
+  show={from:performance.now()+delay,l:load.l,b:load.b}}
+function animate(ev){const[x,z]=seat(ev.to);aim=Math.atan2(x,z);shot={t:performance.now(),...ev}}
+const banner=el("");banner.style.cssText="position:fixed;left:0;right:0;top:38%;text-align:center;font-size:24px;z-index:4;pointer-events:none;text-shadow:0 0 6px #000";document.body.append(banner);
+function size(){R.setPixelRatio(.7);R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
+addEventListener("resize",size);size();
+R.setAnimationLoop(()=>{
+  const now=performance.now(),narrow=Math.min(1,cam.aspect*1.2),showing=show&&now>show.from&&now<show.from+3500;
+  const d=(radius+1.8)/narrow;
+  if(showing){goal.set(0,.75+3/narrow,3.5/narrow);aimAt.set(0,.6,0)}else{goal.set(0,d*.9+1,d*1.3);aimAt.set(0,.3,0)}
+  cam.position.lerp(goal,.07);look.lerp(aimAt,.07);cam.lookAt(look);
+  const dist=cam.position.length();scene.fog.near=dist;scene.fog.far=dist+radius+12;
+  shells.visible=!!showing;gun.visible=!showing;
+  banner.textContent=showing?"Боевых: "+show.l+"   Холостых: "+show.b:"";
+  gun.rotation.y+=Math.atan2(Math.sin(aim-gun.rotation.y),Math.cos(aim-gun.rotation.y))*.12;
+  flash.visible=false;
+  if(shot){const dt=now-shot.t;
+    if(dt>600&&dt<900&&shot.live){flash.visible=true;if(shot.to===me)cam.position.x+=Math.sin(dt/15)*.2}
+    if(dt>1600){shot=null;aim=Math.PI/2}}
+  R.render(scene,cam)});
+</script>
+</body>
+</html>
